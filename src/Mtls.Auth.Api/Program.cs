@@ -1,3 +1,4 @@
+using Azure.Core;
 using Azure.Identity;
 using Microsoft.Extensions.Options;
 using Mtls.Auth.Api.Http;
@@ -11,25 +12,19 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddSwaggerGen();
 
+builder.Services.Configure<IntegrationSettings>(builder.Configuration.GetSection("IntegrationSettings"));
+
+string environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+
 builder.Services.AddAzureClients(clientBuilder =>
 {
     var vaultUri = builder.Configuration["KeyVault:VaultUri"] ??
                     throw new InvalidOperationException("KeyVault:VaultUri configuration is missing.");
     clientBuilder.AddSecretClient(new Uri(vaultUri));
-
-    // Read App Registration credentials from configuration
-    var clientId = builder.Configuration["KeyVault:Credentials:ClientId"] ??
-                    throw new InvalidOperationException("KeyVault:Credentials:ClientId configuration is missing.");
-    var clientSecret = builder.Configuration["KeyVault:Credentials:ClientSecret"] ??
-                    throw new InvalidOperationException("KeyVault:Credentials:ClientSecret configuration is missing.");
-    var tenantId = builder.Configuration["KeyVault:Credentials:TenantId"] ??
-                    throw new InvalidOperationException("KeyVault:Credentials:TenantId configuration is missing.");
-
-    var credential = new ClientSecretCredential(tenantId, clientId, clientSecret);
+    
+    TokenCredential credential = environment == "Development" ? new VisualStudioCredential() : new DefaultAzureCredential();
     clientBuilder.UseCredential(credential);
 });
-
-builder.Services.Configure<IntegrationSettings>(builder.Configuration.GetSection("IntegrationSettings"));
 
 builder.Services.AddTransient<IOAuthTokenProvider, OAuthTokenProvider>();
 builder.Services.AddTransient<OAuthDelegatingHandler>();
